@@ -1,0 +1,266 @@
+#!/usr/bin/env bash
+# fh-machine: подключить удалённую машину к Herdr и поставить на неё fh-agent.
+# Воспроизводимая версия ручного флоу: hc machine add → freehand-venv → интеграция → ключи.
+#
+#   fh-machine <ssh-target> [--name N] [--yes] [--keys local|path:DIR|env:VAR|none]
+#              [--root <ssh-target>] [--smoke] [--fh-version V]
+#
+# Минимум вопросов: один ssh-таргет; интерактивно — подтверждение плана и источник ключей.
+# Ключи никогда не печатаются и не передаются в argv: только scp, права 700/600.
+# shellcheck disable=SC2016  # одинарные кавычки — намеренно: раскрытие на удалённой стороне
+set -euo pipefail
+
+die() { echo "fh-machine: $*" >&2; exit 1; }
+info() { echo "— $*"; }
+ok() { echo "✓ $*"; }
+
+TARGET="" NAME="" YES=0 KEYS="" ROOT="" SMOKE=0 FHVER=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --name) NAME="${2:?}"; shift 2;;
+    --yes|-y) YES=1; shift;;
+    --keys) KEYS="${2:?}"; shift 2;;
+    --root) ROOT="${2:?}"; shift 2;;
+    --smoke) SMOKE=1; shift;;
+    --fh-version) FHVER="${2:?}"; shift 2;;
+    -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
+    -*) die "неизвестный флаг $1";;
+    *) [[ -z "$TARGET" ]] || die "лишний аргумент $1"; TARGET="$1"; shift;;
+  esac
+done
+[[ -n "$TARGET" ]] || { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+command -v hc >/dev/null || die "нужен Herdr (hc в PATH)"
+[[ -z "$KEYS" || "$KEYS" =~ ^(local|none|path:.+|env:[A-Za-z_][A-Za-z0-9_]*)$ ]] \
+  || die "--keys: local | path:DIR | env:VAR | none"
+
+# ssh-таргет вида user@host:port → ssh -p port user@host
+SSH=(ssh -n -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new)
+SCP=(scp -q -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new)
+SSH_TARGET="$TARGET"
+hostpart="${TARGET##*@}"
+if [[ "$hostpart" == *:* ]]; then
+  SSH+=(-p "${hostpart##*:}"); SCP+=(-P "${hostpart##*:}"); SSH_TARGET="${TARGET%:*}"
+fi
+[[ -n "$NAME" ]] || NAME="${hostpart%%:*}"
+rsh() { "${SSH[@]}" "$SSH_TARGET" "$@"; }
+
+# 1. доступ и разведка одним заходом
+info "проверяю доступ к ${TARGET}…"
+PROBE="$(rsh '
+  echo "OS=$(uname -s)"; echo "RHOME=$HOME"; echo "RHOST=$(hostname)"
+  if command -v python3 >/dev/null 2>&1; then
+    echo "PY=$(python3 -c "import sys;print(\"%d.%d\"%sys.version_info[:2])" 2>/dev/null)"
+  else echo "PY="; fi
+  python3 -c "import ensurepip" 2>/dev/null && echo VENV=1 || echo VENV=0
+  command -v patch >/dev/null 2>&1 && echo PATCH=1 || echo PATCH=0
+  { command -v curl >/dev/null 2>&1 || command -v git >/dev/null 2>&1; } && echo FETCH=1 || echo FETCH=0
+  sudo -n true 2>/dev/null && echo SUDO=1 || echo SUDO=0
+  export PATH="$HOME/.local/bin:$PATH"
+  command -v freehand >/dev/null 2>&1 && echo "FHVER=$(freehand --version 2>/dev/null | awk "{print \$2}")" || echo FHVER=
+  command -v fh-agent >/dev/null 2>&1 && echo LAUNCHER=1 || echo LAUNCHER=0
+  for f in config.toml roles.toml; do
+    p="$HOME/.config/freehand-herdr/$f"
+    [ -f "$p" ] && echo "SHA_${f%%.*}=$(sha256sum "$p" 2>/dev/null | cut -d" " -f1)"
+  done
+  exit 0
+' )" || die "ssh не пускает (BatchMode). Настрой ключ: ssh-copy-id ${TARGET}"
+OS="" RHOME="" RHOST="" PY="" VENV=0 PATCH=0 FETCH=0 SUDO=0 RFHVER="" LAUNCHER=0 SHA_config="" SHA_roles=""
+while IFS='=' read -r k v; do
+  case "$k" in
+    OS) OS="$v";; RHOME) RHOME="$v";; RHOST) RHOST="$v";; PY) PY="$v";; VENV) VENV="$v";; PATCH) PATCH="$v";;
+    FETCH) FETCH="$v";; SUDO) SUDO="$v";; FHVER) RFHVER="$v";; LAUNCHER) LAUNCHER="$v";;
+    SHA_config) SHA_config="$v";; SHA_roles) SHA_roles="$v";;
+  esac
+done <<< "$PROBE"
+ok "доступ есть: $OS, python ${PY:-нет}, freehand ${RFHVER:-нет}"
+
+# 2. машина в Herdr
+if hc machine ls --json 2>/dev/null | python3 -c 'import json,sys; sys.exit(0 if any(m["name"]==sys.argv[1] for m in json.load(sys.stdin)["machines"]) else 1)' "$NAME"; then
+  ok "машина $NAME уже в Herdr"
+else
+  info "hc machine add $TARGET --name $NAME --install"
+  hc machine add "$TARGET" --name "$NAME" --install >/dev/null || die "hc machine add не удался"
+  ok "машина $NAME добавлена, hc на удалённой стороне"
+fi
+
+# 3. чего не хватает
+APT=()
+if [[ "$OS" == "Linux" ]]; then
+  if [[ -z "$PY" ]] || ! awk -F. '{exit !($1>3 || ($1==3 && $2>=11))}' <<< "$PY"; then APT+=(python3); fi
+  [[ "$VENV" == 1 ]] || APT+=(python3-venv)
+  [[ "$PATCH" == 1 ]] || APT+=(patch)
+  [[ "$FETCH" == 1 ]] || APT+=(curl)
+fi
+if [[ -z "$FHVER" ]]; then FHVER="$(freehand --version 2>/dev/null | awk '{print $2}')"; fi
+PIP_SPEC="freehand-ai${FHVER:+==$FHVER}"
+NEED_FH=1; [[ -n "$FHVER" && "$RFHVER" == "$FHVER" ]] && NEED_FH=0
+NEED_INT=1; [[ "$LAUNCHER" == 1 && "$NEED_FH" == 0 ]] && NEED_INT=0
+
+# 4. источник ключей
+LOCAL_CFG="$HOME/.config/freehand-herdr"
+if [[ -z "$KEYS" ]]; then
+  echo "Откуда взять ключи для удалённого агента?"
+  if [[ -f "$LOCAL_CFG/config.toml" ]]; then
+    echo "  1) из локального ~/.config/freehand-herdr (config + roles + key-файл) [по умолчанию]"
+    def=1
+  else
+    echo "  1) из локального ~/.config/freehand-herdr — нет конфига, недоступно"
+    def=4
+  fi
+  echo "  2) из другого каталога (спрошу путь)"
+  echo "  3) ключ уже на машине в переменной окружения (api_key_env)"
+  echo "  4) не переносить: провайдер freehand по умолчанию (freehand login на машине)"
+  read -r -p "Выбор [$def]: " ans
+  case "${ans:-$def}" in
+    1) [[ -f "$LOCAL_CFG/config.toml" ]] || die "локального конфига нет"; KEYS=local;;
+    2) read -r -p "Каталог: " kdir; KEYS="path:${kdir/#\~/$HOME}";;
+    3) read -r -p "Имя переменной (например OPENAI_API_KEY): " kvar; KEYS="env:$kvar";;
+    4) KEYS=none;; *) die "непонятный выбор";;
+  esac
+fi
+[[ "$KEYS" != local ]] || [[ -f "$LOCAL_CFG/config.toml" ]] || die "нет $LOCAL_CFG/config.toml"
+
+# 5. план и подтверждение
+echo
+echo "План на $NAME ($TARGET):"
+[[ ${#APT[@]} -eq 0 ]] && echo "  • зависимости: всё на месте" || echo "  • зависимости: apt install ${APT[*]}"
+[[ "$NEED_FH" == 1 ]] && echo "  • freehand: pip install $PIP_SPEC в ~/.venvs/freehand" || echo "  • freehand ${RFHVER}: уже стоит, пропуск"
+[[ "$NEED_INT" == 1 ]] && echo "  • интеграция: fh-agent + шаблоны fh-* (install.sh)" || echo "  • интеграция: уже стоит, пропуск"
+case "$KEYS" in
+  local) echo "  • ключи: копия из $LOCAL_CFG (значения не печатаются, права 600)";;
+  path:*) echo "  • ключи: копия из ${KEYS#path:} (значения не печатаются, права 600)";;
+  env:*) echo "  • ключи: config.toml с api_key_env=${KEYS#env:}; сам ключ не трогаю — он должен быть в окружении на машине";;
+  none) echo "  • ключи: не переношу (провайдер по умолчанию / freehand login на машине)";;
+esac
+[[ "$SMOKE" == 1 ]] && echo "  • дымовой тест: fh-scout на машине, показ экрана и уборка"
+if [[ "$YES" != 1 ]]; then
+  read -r -p "Продолжить? [y/N]: " go
+  [[ "$go" =~ ^[yYдД] ]] || { echo "отменено"; exit 0; }
+fi
+
+# 6. зависимости
+if [[ ${#APT[@]} -gt 0 ]]; then
+  [[ "$OS" == Linux ]] || die "автоустановка зависимостей только для Linux/apt; поставь вручную: python3(≥3.11)+venv, patch, curl"
+  APT_CMD="DEBIAN_FRONTEND=noninteractive apt-get install -y -q ${APT[*]}"
+  if [[ "$SUDO" == 1 ]]; then
+    info "зависимости через sudo на машине"; rsh "sudo -n $APT_CMD" >/dev/null
+  elif [[ -n "$ROOT" ]]; then
+    info "зависимости через root-доступ $ROOT"
+    "${SSH[@]}" "$ROOT" "$APT_CMD" >/dev/null
+  else
+    die "нет sudo без пароля и --root не задан. Выполни сам под root: $APT_CMD — и повтори запуск"
+  fi
+  ok "зависимости поставлены"
+fi
+
+# 7. freehand + интеграция
+if [[ "$NEED_FH" == 1 ]]; then
+  info "ставлю $PIP_SPEC в ~/.venvs/freehand"
+  rsh "python3 -m venv ~/.venvs/freehand && ~/.venvs/freehand/bin/pip install -q $PIP_SPEC && mkdir -p ~/.local/bin && ln -sf ~/.venvs/freehand/bin/freehand ~/.local/bin/freehand" \
+    || die "установка freehand не удалась"
+  ok "freehand ${FHVER:-latest} на машине"
+fi
+if [[ "$NEED_INT" == 1 ]]; then
+  info "применяю интеграцию freehand-herdr"
+  rsh 'export PATH="$HOME/.local/bin:$PATH"; curl -fsSL https://raw.githubusercontent.com/oartemios/freehand-herdr/main/install.sh | sh' >/dev/null \
+    || die "интеграция не удалась"
+  ok "fh-agent и шаблоны fh-* на машине"
+fi
+
+# 8. ключи (scp, без печати значений)
+put_cfg() { # put_cfg <локальный-каталог>
+  local src="$1" kf base keyenv tmp f lsha rsha changed=0 remote_dir="$RHOME/.config/freehand-herdr"
+  [[ -f "$src/config.toml" ]] || die "в $src нет config.toml"
+  kf="$(sed -nE 's/^key_file *= *"([^"]+)".*/\1/p' "$src/config.toml" | head -1)"
+  base="$(sed -nE 's/^api_base *= *"([^"]+)".*/\1/p' "$src/config.toml" | head -1)"
+  keyenv="$(sed -nE 's/^api_key_env *= *"([^"]+)".*/\1/p' "$src/config.toml" | head -1)"
+  tmp="$(mktemp -d)"; chmod 700 "$tmp"
+  cp "$src/config.toml" "$tmp/config.toml"
+  [[ ! -f "$src/roles.toml" ]] || cp "$src/roles.toml" "$tmp/roles.toml"
+  if [[ -n "$kf" ]]; then
+    kf="${kf/#\~/$HOME}"; [[ -f "$kf" ]] || die "key_file из config.toml не найден: $kf"
+    cp "$kf" "$tmp/$(basename "$kf")"
+    # ключ кладём рядом с конфигом на машине и переписываем путь
+    sed -i.bak -E "s|^key_file *= *\"[^\"]+\"|key_file = \"~/.config/freehand-herdr/$(basename "$kf")\"|" "$tmp/config.toml"
+    rm -f "$tmp/config.toml.bak"
+  fi
+  chmod 600 "$tmp"/*
+  # идемпотентность: сверяем хэши, перезапись только с согласия
+  for f in "$tmp"/*; do
+    lsha="$( { sha256sum "$f" 2>/dev/null || shasum -a 256 "$f"; } | cut -d' ' -f1)"
+    rsha="$(rsh "{ sha256sum '$remote_dir/$(basename "$f")' 2>/dev/null || shasum -a 256 '$remote_dir/$(basename "$f")' 2>/dev/null; } | cut -d' ' -f1" || true)"
+    [[ "$lsha" == "$rsha" ]] || changed=1
+  done
+  if [[ "$changed" == 0 ]]; then
+    ok "ключи уже на месте и совпадают — не трогаю"
+  else
+    if [[ "$YES" != 1 ]] && { [[ -n "$SHA_config" ]] || [[ -n "$SHA_roles" ]]; }; then
+      read -r -p "На машине другой конфиг/ключи. Перезаписать? [y/N]: " ow
+      [[ "$ow" =~ ^[yYдД] ]] || { info "ключи оставляю как есть"; rm -rf "$tmp"; return 0; }
+    fi
+    rsh "umask 077; mkdir -p '$remote_dir'"
+    "${SCP[@]}" "$tmp"/* "$SSH_TARGET:$remote_dir/"
+    rsh "chmod 700 '$remote_dir'; chmod 600 '$remote_dir'/*"
+    ok "ключи перенесены (права 700/600)"
+  fi
+  rm -rf "$tmp"
+  echo "  провайдер: ${base:-дефолт freehand}; ключ: $([[ -n "$kf" ]] && basename "$kf" || echo "${keyenv:+env:$keyenv}")"
+}
+case "$KEYS" in
+  local) put_cfg "$LOCAL_CFG";;
+  path:*) put_cfg "${KEYS#path:}";;
+  env:*)
+    var="${KEYS#env:}"
+    base="$(sed -nE 's/^api_base *= *"([^"]+)".*/\1/p' "$LOCAL_CFG/config.toml" 2>/dev/null | head -1)"
+    if [[ -z "$base" ]]; then read -r -p "api_base (openai-compatible endpoint): " base; fi
+    tmp="$(mktemp)"; chmod 600 "$tmp"
+    printf 'api_base = "%s"\napi_key_env = "%s"\n' "$base" "$var" > "$tmp"
+    rsh "umask 077; mkdir -p '$RHOME/.config/freehand-herdr'"
+    "${SCP[@]}" "$tmp" "$SSH_TARGET:$RHOME/.config/freehand-herdr/config.toml"
+    rsh "chmod 700 '$RHOME/.config/freehand-herdr'; chmod 600 '$RHOME/.config/freehand-herdr/config.toml'"
+    rm -f "$tmp"
+    ok "config.toml с api_key_env=$var записан"
+    echo "  ⚠ переменная $var должна быть в окружении агента на машине (профиль/shell); сам ключ не переношу"
+    if [[ -f "$LOCAL_CFG/roles.toml" ]]; then
+      "${SCP[@]}" "$LOCAL_CFG/roles.toml" "$SSH_TARGET:$RHOME/.config/freehand-herdr/roles.toml"
+      rsh "chmod 600 '$RHOME/.config/freehand-herdr/roles.toml'"
+    fi
+    ;;
+  none) info "ключи не переношу";;
+esac
+
+# 9. проверка
+TPL="$(rsh 'export PATH="$HOME/.local/bin:$PATH"; hc templates 2>/dev/null' \
+  | python3 -c "import json,sys; print(' '.join(t['name'] for t in json.load(sys.stdin)['templates']))")" \
+  || die "hc templates на машине не ответил"
+[[ "$TPL" == *fh-scout* ]] || die "шаблоны fh-* не появились: $TPL"
+ok "шаблоны на машине: $TPL"
+
+# 10. дымовой тест
+if [[ "$SMOKE" == 1 ]]; then
+  SNAME="fh-smoke-$$"
+  info "дымовой тест: $NAME/$SNAME (fh-scout)"
+  hc run --bg --timeout 5 --on "$NAME" --name "$SNAME" --cwd "$RHOME" fh-scout >/dev/null
+  ready=0
+  for _ in $(seq 1 30); do
+    if grep -q "Ask anything" < <(hc read "$NAME/$SNAME" --lines 5 2>/dev/null); then ready=1; break; fi
+    sleep 1
+  done
+  [[ "$ready" == 1 ]] || die "агент не поднялся за 30с — смотри: hc read $NAME/$SNAME"
+  hc send "$NAME/$SNAME" "Дымовой тест: выполни hostname и free -m, покажи результат на экране. Файлов не создавай, отчёт лидеру не нужен." >/dev/null
+  hc wait "$NAME/$SNAME" --timeout 150 >/dev/null || true
+  SCREEN="$(hc read "$NAME/$SNAME" --lines 30 2>/dev/null || true)"
+  printf '%s\n' "$SCREEN" | tail -8
+  hc kill "$NAME/$SNAME" >/dev/null 2>&1 || true; sleep 1
+  hc rm "$NAME/$SNAME" >/dev/null 2>&1 || true
+  if grep -q "$RHOST" <<< "$SCREEN"; then
+    ok "дымовой тест: агент ответил, hostname совпал ($RHOST)"
+  else
+    die "дымовой тест: ответа агента не видно (hostname $RHOST не найден на экране)"
+  fi
+fi
+
+echo
+echo "Готово. Запуск агентов на $NAME:"
+echo "  hc run --bg --on $NAME --name dev --cwd <репо> fh-implementer"
+echo "  hc send $NAME/dev \"задача…\"   hc attach $NAME/dev   hc read $NAME/dev"

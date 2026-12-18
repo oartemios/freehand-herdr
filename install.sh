@@ -46,6 +46,8 @@ cp "$HERE/SKILL.md" ~/.freehand/skills/herdr-live-agents/SKILL.md
 mkdir -p ~/.local/bin
 cp "$HERE/bin/fh-agent" ~/.local/bin/fh-agent
 chmod +x ~/.local/bin/fh-agent
+cp "$HERE/bin/fh-machine" ~/.local/bin/fh-machine
+chmod +x ~/.local/bin/fh-machine
 
 mkdir -p ~/.config/herdr-core/templates
 cp "$HERE"/templates/*.md ~/.config/herdr-core/templates/
@@ -58,5 +60,5 @@ for ex in config roles; do
   fi
 done
 
-echo "готово: модуль+хуки, скилл, ~/.local/bin/fh-agent, шаблоны fh*, примеры конфигов"
+echo "готово: модуль+хуки, скилл, ~/.local/bin/fh-agent + fh-machine, шаблоны fh*, примеры конфигов"
 echo "проверка: hc run --bg --name fh-smoke --cwd <папка> fh-scout; hc get fh-smoke --json -> status {app:freehand}"

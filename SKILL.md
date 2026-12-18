@@ -51,6 +51,13 @@ hc wait --children any --timeout 180
 - Verify the child's work yourself (run the relevant tests). Commits are the leader's job.
 - Done and verified → `hc kill <name>` then `hc rm <name>`. Don't keep idle agents around.
 
+## Remote machine (fh-machine)
+- `fh-machine <ssh-target> [--yes --keys local --smoke]` — connect an SSH machine to Herdr and set up
+  fh-agent there: freehand venv + integration + provider keys. Keys never printed, scp only, 700/600;
+  asks key source (local config / dir / env var / none) and confirms the plan. Idempotent.
+- Children there: `hc run --bg --on <machine> --name dev --cwd <repo> fh-scout`; address `<machine>/dev`
+  for read/send/attach/wait; cross-machine reports to your local parent work.
+
 ## Integration maintenance
 - Global home: `~/.freehand/herdr-integration/` (module, patch, launcher, templates, this skill).
 - After `freehand update` (or to update): `curl -fsSL https://raw.githubusercontent.com/oartemios/freehand-herdr/main/install.sh | sh` (idempotent).
