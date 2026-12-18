@@ -42,12 +42,17 @@ hc wait --children any --timeout 180
 ```
 
 - Тело шаблона (правила роли) приходит ребёнку первым сообщением; задание шли отдельно через `hc send`.
-- Модели по ролям: `fh` / `fh-implementer` / `fh-reviewer` → `deepseek-v4.1-flash-1214`;
-  `fh-scout` / `fh-verifier` → `qwen3.8-flash`. Переопределение: `hc run --bg --name dev --cwd <repo> -- fh-agent --model <id>`.
-- Лаунчер `fh-agent` перед запуском: берёт ключ Alibaba token-plan (env `ALIBABA_TOKEN_PLAN_API_KEY` →
-  `~/.local/share/opencode/opencode.db`, интеграция `alibaba-token-plan`), один раз доверяет папку в
-  `~/.freehand/config.json` (явное `untrusted` не перетирает), ставит модель по умолчанию
-  (`FH_AGENT_MODEL`, иначе 1214). Endpoint переопределяется `FH_AGENT_API_BASE`.
+- Модели по ролям — **только на token-plan**: `fh` / `fh-implementer` / `fh-reviewer` → `deepseek-v4.1-flash-1214`;
+  `fh-scout` / `fh-verifier` → `qwen3.8-flash`. Переопределение: `--model <id>` или `FH_AGENT_MODEL`.
+- Лаунчер `fh-agent` перед запуском один раз доверяет папку в `~/.freehand/config.json`
+  (явное `untrusted` не перетирает) и выбирает провайдер:
+  - есть ключ Alibaba token-plan (env `ALIBABA_TOKEN_PLAN_API_KEY` → `~/.local/share/opencode/opencode.db`,
+    интеграция `alibaba-token-plan`) → `openai-chat` на token-plan, модель по роли
+    (`FH_AGENT_MODEL` переопределяет; endpoint — `FH_AGENT_API_BASE`);
+  - ключа нет → **собственный провайдер пользователя**: freehand со своим login / `OPENAI_API_KEY` /
+    конфигом; модели ролей не навязываются (можно задать `FH_AGENT_MODEL` или `--model`).
+  Шаблоны передают роль флагом `--role`, поэтому у пользователей без token-plan агенты работают
+  на их провайдере и модели по умолчанию.
 - Freehand шлёт OSC-статус нативно (в отличие от opencode/dev-agent шаблонов), поэтому в сайдбаре
   виден спиннер и состояние, а `hc keep` восстанавливает сессию.
 - У Freehand нет песочницы прав: read-only роли (`fh-reviewer`, `fh-scout`, `fh-verifier`) держатся

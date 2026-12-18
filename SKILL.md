@@ -25,7 +25,8 @@ hc wait --children any --timeout 180
 - **fh-* templates run Freehand itself** (`fh-agent` launcher): work from ANY folder (key from
   opencode.db, folder auto-trusted once, model per role), report OSC status natively. The template
   body (role rules) arrives as the first message; send the actual task with `hc send` after it.
-  Models: fh/fh-implementer/fh-reviewer → 1214; fh-scout/fh-verifier → qwen3.8-flash.
+  Models on token-plan: fh/fh-implementer/fh-reviewer → 1214; fh-scout/fh-verifier → qwen3.8-flash;
+  without a token-plan key the child uses the user's own freehand provider and default model.
   Freehand has no permission sandbox: read-only roles are instruction-bound, verify their work.
 - Templates `scout`/`reviewer`/`implementer`/`verifier` run `opencode mini`, `da-*` run a local dev-agent (if installed); both report no OSC status: start WITHOUT a task, then `hc send` it
   (a task passed to `run` is dropped).
