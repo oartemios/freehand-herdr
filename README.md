@@ -19,7 +19,9 @@ curl -fsSL https://raw.githubusercontent.com/oartemios/freehand-herdr/main/insta
 
 Скрипт сам клонирует репо в `~/.freehand/herdr-integration` (git, без git — tarball через curl)
 и применяет интеграцию. Нужны только `curl` или `git` плюс Freehand/Herdr/python3.
-Каталог установки переопределяется `FREEHAND_HERDR_HOME`.
+Каталог установки переопределяется `FREEHAND_HERDR_HOME`. Для разработки клонируйте репо
+куда удобно (например `~/Development/freehand-herdr`) и применяйте изменения локально:
+`sh install.sh` из клона.
 
 Вручную из клона:
 
