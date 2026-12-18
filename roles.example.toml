@@ -1,0 +1,8 @@
+# ~/.config/freehand-herdr/roles.toml — опционально: модели ролей (freehand --model).
+# Нет файла или записи — модель по умолчанию самого freehand. Приоритет: --model > FH_AGENT_MODEL > этот файл.
+# [models]
+# default = "your-default-model"
+# implementer = "your-strong-model"
+# reviewer = "your-strong-model"
+# scout = "your-fast-model"
+# verifier = "your-fast-model"

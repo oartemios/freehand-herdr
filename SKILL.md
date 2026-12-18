@@ -1,6 +1,6 @@
 ---
 name: herdr-live-agents
-description: "Delegate work to live child agents in Herdr (hc) from Freehand: hc run --bg, role templates (fh-* on Freehand, opencode/dev-agent), hc wait --children, reports via hc send, child tree under you in the sidebar. Use when asked to delegate a task or package, parallelize work, run a reviewer/verifier/implementer subagent, or find where a child is in Herdr. In a Herdr terminal prefer this over spawning one-shot print modes."
+description: "Delegate work to live child agents in Herdr (hc) from Freehand: hc run --bg, role templates fh-* on Freehand, hc wait --children, reports via hc send, child tree under you in the sidebar. Use when asked to delegate a task or package, parallelize work, run a reviewer/verifier/implementer subagent, or find where a child is in Herdr. In a Herdr terminal prefer this over spawning one-shot print modes."
 ---
 
 # Live child agents in Herdr (from Freehand)
@@ -22,19 +22,16 @@ hc read <name> --lines 6           # wait for the prompt (~2-4 s)
 hc send <name> "<task: scope, paths, how to verify, report rules>"
 hc wait --children any --timeout 180
 ```
-- **fh-* templates run Freehand itself** (`fh-agent` launcher): work from ANY folder (key from
-  opencode.db, folder auto-trusted once, model per role), report OSC status natively. The template
-  body (role rules) arrives as the first message; send the actual task with `hc send` after it.
-  Models on token-plan: fh/fh-implementer/fh-reviewer → 1214; fh-scout/fh-verifier → qwen3.8-flash;
-  without a token-plan key the child uses the user's own freehand provider and default model.
+- **fh-* templates run Freehand itself** (`fh-agent` launcher): work from ANY folder (folder
+  auto-trusted once), report OSC status natively. The template body (role rules) arrives as the
+  first message; send the actual task with `hc send` after it.
+  Provider/models come from the user's own setup: `~/.config/freehand-herdr/config.toml`
+  (optional openai-compatible endpoint + key) and `roles.toml` (model per role); without them
+  the child uses the user's default freehand provider and model. No other agent stacks needed.
   Freehand has no permission sandbox: read-only roles are instruction-bound, verify their work.
-- Templates `scout`/`reviewer`/`implementer`/`verifier` run `opencode mini`, `da-*` run a local dev-agent (if installed); both report no OSC status: start WITHOUT a task, then `hc send` it
-  (a task passed to `run` is dropped).
-- Override the model when required, e.g. run the raw command instead of the template:
-  `hc run --bg --name dev --cwd <repo> -- fh-agent --model <id>` or
-  `hc run --bg --name dev --cwd <repo> -- opencode mini --agent hc-dev --model alibaba-token-plan/deepseek-v4.1-flash-1214`
-  then `hc send dev "<task>"`. A bare Freehand child works too: `hc run --bg --name dev --cwd <repo> -- freehand`
-  (uses the default provider; give it the task with `hc send`).
+- Override the model when required: `hc run --bg --name dev --cwd <repo> -- fh-agent --model <id>`
+  then `hc send dev "<task>"`. A bare Freehand child works too:
+  `hc run --bg --name dev --cwd <repo> -- freehand` (give it the task with `hc send`).
 - Always `--bg` for agents. Names: 1-32 of `a-z 0-9 - _`, unique among live terminals.
 - New package = new terminal; don't reuse a bloated one. Don't let children spawn agents unless assigned.
 

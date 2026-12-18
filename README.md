@@ -1,15 +1,17 @@
 # freehand-herdr
 
-Интеграция Freehand ↔ [Herdr](https://herdr.dev): Freehand становится
-живым агентом Herdr из **любой** папки — статус хода в сайдбаре (OSC 7501), восстановление сессии (OSC 7577),
-и готовые шаблоны агентов-ролей на Freehand для делегирования через `hc`.
+Интеграция Freehand ↔ [Herdr](https://herdr.dev): Freehand становится живым агентом Herdr из **любой**
+папки — статус хода в сайдбаре (OSC 7501), восстановление сессии (OSC 7577), и шаблоны агентов-ролей
+для делегирования через `hc`.
 
-Ядро Herdr парсит протокол generic — правки ядра не нужны. Интеграция — локальный патч runtime Freehand:
-модуль `herdr.py` + хуки в `agent.py`.
+**Self-contained:** нужны только Freehand и Herdr. Никаких opencode, сторонних агентов или чужих
+хранилищ ключей: провайдер и модели — из собственного конфига freehand/пользователя.
+Интеграция — локальный патч runtime Freehand (модуль `herdr.py` + хуки в `agent.py`); ядро Herdr
+парсит протокол generic, правки ядра не нужны.
 
 ## Быстрая установка
 
-Нужны: Herdr (`hc` в PATH), Freehand (python-venv), `python3`, `gh` или `git`.
+Нужны: Herdr (`hc` в PATH), Freehand (python-venv, python ≥ 3.11), `python3`, `gh` или `git`.
 
 ```sh
 gh repo clone oartemios/freehand-herdr ~/.freehand/herdr-integration
@@ -27,10 +29,36 @@ sh ~/.freehand/herdr-integration/apply.sh
 - модуль `runtime/herdr.py` и хуки в `runtime/agent.py` (патч применяется, только если хуков ещё нет);
 - навык делегирования → `~/.freehand/skills/herdr-live-agents/SKILL.md`;
 - лаунчер агентов → `~/.local/bin/fh-agent`;
-- шаблоны Herdr `fh`, `fh-implementer`, `fh-reviewer`, `fh-scout`, `fh-verifier` → `~/.config/herdr-core/templates/`.
+- шаблоны Herdr `fh`, `fh-implementer`, `fh-reviewer`, `fh-scout`, `fh-verifier` → `~/.config/herdr-core/templates/`;
+- примеры конфигов → `~/.config/freehand-herdr/*.example.toml` (существующие конфиги не трогает).
 
 **После `freehand update`** (патч перезаписывается обновлением): повтори `sh ~/.freehand/herdr-integration/apply.sh`.
 **Обновление интеграции:** `git -C ~/.freehand/herdr-integration pull && sh ~/.freehand/herdr-integration/apply.sh`.
+
+## Настройка (опционально)
+
+По умолчанию ничего настраивать не нужно: агент идёт на **провайдере пользователя по умолчанию**
+(`freehand login` / `OPENAI_API_KEY` / конфиг freehand) и его модели по умолчанию. Свои endpoint и
+модели — в `~/.config/freehand-herdr/` (примеры ставит apply.sh):
+
+`config.toml` — свой openai-compatible endpoint для сабагентов:
+```toml
+api_base = "https://your-endpoint.example/v1"
+key_file = "~/.config/freehand-herdr/api.key"   # chmod 600; или api_key_env = "MY_API_KEY"
+```
+
+`roles.toml` — модели ролей:
+```toml
+[models]
+default = "your-default-model"
+implementer = "your-strong-model"
+reviewer = "your-strong-model"
+scout = "your-fast-model"
+verifier = "your-fast-model"
+```
+
+Приоритет модели: `--model` > `FH_AGENT_MODEL` > `roles.toml` > дефолт freehand.
+Папку агент один раз автоматически доверяет в `~/.freehand/config.json` (явное `untrusted` не перетирает).
 
 ## Агенты из любого проекта
 
@@ -41,22 +69,13 @@ hc send <name> "<задание: scope, пути, как проверять, п�
 hc wait --children any --timeout 180
 ```
 
+- Роли: `fh` — универсальный исполнитель; `fh-implementer` — фикс/фича по плану; `fh-reviewer` —
+  read-only ревью; `fh-scout` — read-only разведка; `fh-verifier` — тесты/сборка/линтеры.
 - Тело шаблона (правила роли) приходит ребёнку первым сообщением; задание шли отдельно через `hc send`.
-- Модели по ролям — **только на token-plan**: `fh` / `fh-implementer` / `fh-reviewer` → `deepseek-v4.1-flash-1214`;
-  `fh-scout` / `fh-verifier` → `qwen3.8-flash`. Переопределение: `--model <id>` или `FH_AGENT_MODEL`.
-- Лаунчер `fh-agent` перед запуском один раз доверяет папку в `~/.freehand/config.json`
-  (явное `untrusted` не перетирает) и выбирает провайдер:
-  - есть ключ Alibaba token-plan (env `ALIBABA_TOKEN_PLAN_API_KEY` → `~/.local/share/opencode/opencode.db`,
-    интеграция `alibaba-token-plan`) → `openai-chat` на token-plan, модель по роли
-    (`FH_AGENT_MODEL` переопределяет; endpoint — `FH_AGENT_API_BASE`);
-  - ключа нет → **собственный провайдер пользователя**: freehand со своим login / `OPENAI_API_KEY` /
-    конфигом; модели ролей не навязываются (можно задать `FH_AGENT_MODEL` или `--model`).
-  Шаблоны передают роль флагом `--role`, поэтому у пользователей без token-plan агенты работают
-  на их провайдере и модели по умолчанию.
-- Freehand шлёт OSC-статус нативно (в отличие от opencode/dev-agent шаблонов), поэтому в сайдбаре
-  виден спиннер и состояние, а `hc keep` восстанавливает сессию.
-- У Freehand нет песочницы прав: read-only роли (`fh-reviewer`, `fh-scout`, `fh-verifier`) держатся
-  на инструкции — работу ребёнка проверяй сам.
+- Freehand шлёт OSC-статус нативно: в сайдбаре спиннер и состояние, `hc keep` восстанавливает сессию.
+- У Freehand нет песочницы прав: read-only роли держатся на инструкции — работу ребёнка проверяй сам.
+- Переопределение модели: `hc run --bg --name dev --cwd <repo> -- fh-agent --model <id>`, затем `hc send dev "<задание>"`.
+  Голый ребёнок тоже работает: `hc run --bg --name dev --cwd <repo> -- freehand`.
 
 ## Проверка
 
@@ -88,10 +107,11 @@ hc kill fh-smoke && hc rm fh-smoke
 | --- | --- |
 | `herdr.py` | runtime-модуль Freehand (мост OSC 7501/7577) |
 | `agent.py.patch` | хуки в `runtime/agent.py` |
-| `bin/fh-agent` | лаунчер агентов: ключ, доверие папке, модель |
+| `bin/fh-agent` | лаунчер: провайдер/модели из конфига пользователя, доверие папке |
 | `templates/fh*.md` | шаблоны Herdr: роли на Freehand |
 | `SKILL.md` | навык делегирования живым детям Herdr |
 | `apply.sh` | идемпотентная установка/переapply всего |
+| `config.example.toml`, `roles.example.toml` | примеры настройки провайдера и моделей ролей |
 
 ## Upstream
 

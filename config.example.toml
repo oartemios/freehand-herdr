@@ -1,0 +1,6 @@
+# ~/.config/freehand-herdr/config.toml — опционально: свой openai-compatible endpoint для сабагентов.
+# Без этого файла fh-agent запускает freehand с провайдером пользователя по умолчанию
+# (freehand login / OPENAI_API_KEY / конфиг freehand).
+# api_base = "https://your-endpoint.example/v1"
+# key_file = "~/.config/freehand-herdr/api.key"   # chmod 600; или:
+# api_key_env = "MY_API_KEY"                      # имя переменной окружения с ключом

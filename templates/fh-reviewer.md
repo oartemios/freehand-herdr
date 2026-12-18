@@ -1,6 +1,6 @@
 ---
 name: fh-reviewer
-description: Живой Freehand-агент Herdr в роли reviewer (на token-plan 1214): read-only ревью кода и diff — баги, контракты, риски, пробелы в тестах. Ничего не редактирует, кроме review-report.md. Работает из любой папки. Отчитывается лидеру через hc send.
+description: Живой Freehand-агент Herdr в роли reviewer (модель из roles.toml, иначе дефолт freehand): read-only ревью кода и diff — баги, контракты, риски, пробелы в тестах. Ничего не редактирует, кроме review-report.md. Работает из любой папки. Отчитывается лидеру через hc send.
 command: fh-agent --role reviewer
 ---
 

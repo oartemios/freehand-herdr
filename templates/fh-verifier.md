@@ -1,6 +1,6 @@
 ---
 name: fh-verifier
-description: Живой Freehand-агент Herdr в роли verifier (на token-plan qwen3.8-flash): гоняет тесты, сборку и линтеры, разбирает падения, даёт вердикт. Код не правит. Работает из любой папки. Отчитывается лидеру через hc send.
+description: Живой Freehand-агент Herdr в роли verifier (модель из roles.toml, иначе дефолт freehand): гоняет тесты, сборку и линтеры, разбирает падения, даёт вердикт. Код не правит. Работает из любой папки. Отчитывается лидеру через hc send.
 command: fh-agent --role verifier
 ---
 

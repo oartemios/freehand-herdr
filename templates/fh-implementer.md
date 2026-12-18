@@ -1,6 +1,6 @@
 ---
 name: fh-implementer
-description: Живой Freehand-агент Herdr в роли implementer (на token-plan 1214): фикс, фича по готовому плану, тесты. Строго в границах задания. Работает из любой папки, статус шлёт нативно. Отчитывается лидеру через hc send.
+description: Живой Freehand-агент Herdr в роли implementer (модель из roles.toml, иначе дефолт freehand): фикс, фича по готовому плану, тесты. Строго в границах задания. Работает из любой папки, статус шлёт нативно. Отчитывается лидеру через hc send.
 command: fh-agent --role implementer
 ---
 

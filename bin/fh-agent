@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Глобальный лаунчер Freehand-агентов для Herdr: работает из любой папки и у любого пользователя.
+# Лаунчер Freehand-агентов для Herdr: из любой папки, у любого пользователя, без чужих компонентов.
 #   fh-agent [--role implementer|reviewer|scout|verifier] [--model ID] [freehand flags...]
-# Перед exec freehand:
-#   1. доверие к текущей папке в ~/.freehand/config.json (только если решения ещё не было);
-#   2. провайдер: есть ключ Alibaba token-plan (env ALIBABA_TOKEN_PLAN_API_KEY -> opencode.db) —
-#      openai-chat на token-plan с моделью по роли (scout/verifier -> qwen3.8-flash, иначе 1214);
-#      ключа нет — собственный провайдер freehand пользователя (login / OPENAI_API_KEY / конфиг),
-#      модели ролей не навязываются;
-#   3. переопределения: --model важнее всего, затем FH_AGENT_MODEL; endpoint — FH_AGENT_API_BASE.
+# Настройка (всё опционально, ~/.config/freehand-herdr/):
+#   config.toml — свой openai-compatible endpoint: api_base + key_file или api_key_env;
+#   roles.toml  — модели ролей ([models] default/<role>); нет файла — модель по умолчанию freehand.
+# Приоритет модели: --model > FH_AGENT_MODEL > roles.toml > дефолт freehand.
+# Без config.toml агент идёт на провайдере пользователя по умолчанию (freehand login / OPENAI_API_KEY / конфиг).
+# Перед запуском один раз доверяет папку в ~/.freehand/config.json (явное untrusted не перетирает).
 set -euo pipefail
 
 FH_PY="$(python3 -c 'import os, shutil; print(os.path.join(os.path.dirname(os.path.realpath(shutil.which("freehand"))), "python3"))')"
@@ -21,19 +20,42 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-KEY="${ALIBABA_TOKEN_PLAN_API_KEY:-}"
-if [[ -z "$KEY" ]]; then
-  KEY="$("$FH_PY" - <<'PY' 2>/dev/null || true
-import sqlite3, json, os
+eval "$("$FH_PY" - "$ROLE" <<'PY'
+import os, shlex, sys, tomllib
+from pathlib import Path
+role = sys.argv[1]
+cfg_dir = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "freehand-herdr"
+base = keyenv = keyval = model = ""
 try:
-    db = sqlite3.connect(os.path.expanduser('~/.local/share/opencode/opencode.db'))
-    row = db.execute("SELECT value FROM credential WHERE integration_id='alibaba-token-plan'").fetchone()
-    print(json.loads(row[0])['key'] if row else '')
+    cfg = tomllib.loads((cfg_dir / "config.toml").read_text())
+except FileNotFoundError:
+    cfg = {}
+except Exception as e:
+    print(f"fh-agent: config.toml: {e}", file=sys.stderr); cfg = {}
+base = cfg.get("api_base", "") or ""
+if base:
+    env_name = cfg.get("api_key_env", "") or ""
+    if env_name and os.environ.get(env_name):
+        keyenv = env_name
+    else:
+        kf = cfg.get("key_file", "") or ""
+        if kf:
+            try:
+                keyval = Path(kf).expanduser().read_text().strip()
+                keyenv = "FH_AGENT_KEY"
+            except OSError:
+                pass
+try:
+    roles = tomllib.loads((cfg_dir / "roles.toml").read_text()).get("models", {})
+    model = roles.get(role) or roles.get("default") or ""
+except FileNotFoundError:
+    pass
 except Exception:
-    print('')
+    pass
+for k, v in (("BASE", base), ("KEYENV", keyenv), ("KEYVAL", keyval), ("ROLE_MODEL", model)):
+    print(f"{k}={shlex.quote(v)}")
 PY
 )"
-fi
 
 "$FH_PY" - <<'PY'
 from pathlib import Path
@@ -45,20 +67,16 @@ PY
 
 HAS_MODEL=0
 case " ${ARGS[*]-} " in *" --model "*) HAS_MODEL=1;; esac
+MODEL=""
+if [[ "$HAS_MODEL" == 0 ]]; then MODEL="${FH_AGENT_MODEL:-$ROLE_MODEL}"; fi
+MFLAG=()
+if [[ -n "$MODEL" ]]; then MFLAG=(--model "$MODEL"); fi
 
-if [[ -n "$KEY" ]]; then
-  export ALIBABA_TOKEN_PLAN_API_KEY="$KEY"
-  case "$ROLE" in
-    scout|verifier) DEF=qwen3.8-flash;;
-    *) DEF=deepseek-v4.1-flash-1214;;
-  esac
-  EXTRA=()
-  if [[ "$HAS_MODEL" == 0 ]]; then EXTRA=(--model "${FH_AGENT_MODEL:-$DEF}"); fi
-  exec freehand --provider openai-chat \
-    --api-base "${FH_AGENT_API_BASE:-https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1}" \
-    --api-key-env ALIBABA_TOKEN_PLAN_API_KEY ${EXTRA[@]+"${EXTRA[@]}"} ${ARGS[@]+"${ARGS[@]}"}
+if [[ -n "$BASE" && -n "$KEYENV" ]]; then
+  if [[ -n "$KEYVAL" ]]; then export FH_AGENT_KEY="$KEYVAL"; fi
+  exec freehand --provider openai-chat --api-base "$BASE" --api-key-env "$KEYENV" \
+    ${MFLAG[@]+"${MFLAG[@]}"} ${ARGS[@]+"${ARGS[@]}"}
 else
-  EXTRA=()
-  if [[ "$HAS_MODEL" == 0 && -n "${FH_AGENT_MODEL:-}" ]]; then EXTRA=(--model "$FH_AGENT_MODEL"); fi
-  exec freehand ${EXTRA[@]+"${EXTRA[@]}"} ${ARGS[@]+"${ARGS[@]}"}
+  if [[ -n "$BASE" ]]; then echo "fh-agent: api_base задан, но ключ не найден — провайдер freehand по умолчанию" >&2; fi
+  exec freehand ${MFLAG[@]+"${MFLAG[@]}"} ${ARGS[@]+"${ARGS[@]}"}
 fi

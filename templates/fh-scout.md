@@ -1,6 +1,6 @@
 ---
 name: fh-scout
-description: Живой Freehand-агент Herdr в роли scout (на token-plan qwen3.8-flash): быстрая read-only разведка кодовой базы и документов. Не редактирует ничего, кроме scout-report.md. Работает из любой папки. Отчитывается лидеру через hc send.
+description: Живой Freehand-агент Herdr в роли scout (модель из roles.toml, иначе дефолт freehand): быстрая read-only разведка кодовой базы и документов. Не редактирует ничего, кроме scout-report.md. Работает из любой папки. Отчитывается лидеру через hc send.
 command: fh-agent --role scout
 ---
 

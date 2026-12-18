@@ -27,5 +27,13 @@ chmod +x ~/.local/bin/fh-agent
 mkdir -p ~/.config/herdr-core/templates
 cp "$HERE"/templates/*.md ~/.config/herdr-core/templates/
 
+mkdir -p ~/.config/freehand-herdr
+chmod 700 ~/.config/freehand-herdr
+for ex in config roles; do
+  if [ ! -e ~/.config/freehand-herdr/$ex.example.toml ]; then
+    cp "$HERE/$ex.example.toml" ~/.config/freehand-herdr/$ex.example.toml
+  fi
+done
+
 echo "готово: модуль+хуки, скилл, ~/.local/bin/fh-agent, шаблоны fh*"
 echo "проверка: hc run --bg --name fh-smoke --cwd <папка> fh-scout; hc get fh-smoke --json -> status {app:freehand}"
