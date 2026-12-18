@@ -170,7 +170,7 @@ hc kill fh-smoke && hc rm fh-smoke
 
 - Локально: `sh test.sh` — синтаксис (python/sh/bash/js/json/toml), версия, no-op моста вне Herdr,
   сборка архива и его состав (== отслеживаемые git файлы), права файлов в архиве.
-- CI (`.github/workflows/ci.yml`): push в `main` и PR → `test.sh` на ubuntu+macos, shellcheck,
+- CI (`.github/workflows/ci.yml`): push в `main` и PR → `test.sh` на ubuntu + macOS (Intel-образ `macos-15-intel` — без очереди arm64), shellcheck,
   артефакт `dist` (tar.gz + sha256).
 - Релиз (`.github/workflows/release.yml`): поднять `VERSION`, закоммитить, затем
   `git tag v$(cat VERSION) && git push origin main --tags`. Тег обязан совпадать с `VERSION`;
