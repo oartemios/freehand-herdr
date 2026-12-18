@@ -3,7 +3,7 @@
 # Воспроизводимая версия ручного флоу: hc machine add → freehand-venv → интеграция → ключи.
 #
 #   fh-machine <ssh-target> [--name N] [--yes] [--keys local|path:DIR|env:VAR|none]
-#              [--root <ssh-target>] [--smoke] [--fh-version V]
+#              [--root <ssh-target>] [--smoke] [--fh-version V] [--plan]
 #
 # Минимум вопросов: один ssh-таргет; интерактивно — подтверждение плана и источник ключей.
 # Ключи никогда не печатаются и не передаются в argv: только scp, права 700/600.
@@ -14,7 +14,7 @@ die() { echo "fh-machine: $*" >&2; exit 1; }
 info() { echo "— $*"; }
 ok() { echo "✓ $*"; }
 
-TARGET="" NAME="" YES=0 KEYS="" ROOT="" SMOKE=0 FHVER=""
+TARGET="" NAME="" YES=0 KEYS="" ROOT="" SMOKE=0 FHVER="" PLAN=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --name) NAME="${2:?}"; shift 2;;
@@ -23,6 +23,7 @@ while [[ $# -gt 0 ]]; do
     --root) ROOT="${2:?}"; shift 2;;
     --smoke) SMOKE=1; shift;;
     --fh-version) FHVER="${2:?}"; shift 2;;
+    --plan) PLAN=1; shift;;
     -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
     -*) die "неизвестный флаг $1";;
     *) [[ -z "$TARGET" ]] || die "лишний аргумент $1"; TARGET="$1"; shift;;
@@ -98,6 +99,9 @@ NEED_INT=1; [[ "$LAUNCHER" == 1 && "$NEED_FH" == 0 ]] && NEED_INT=0
 
 # 4. источник ключей
 LOCAL_CFG="$HOME/.config/freehand-herdr"
+if [[ -z "$KEYS" && "$PLAN" == 1 ]]; then
+  if [[ -f "$LOCAL_CFG/config.toml" ]]; then KEYS=local; else KEYS=none; fi
+fi
 if [[ -z "$KEYS" ]]; then
   echo "Откуда взять ключи для удалённого агента?"
   if [[ -f "$LOCAL_CFG/config.toml" ]]; then
@@ -133,6 +137,7 @@ case "$KEYS" in
   none) echo "  • ключи: не переношу (провайдер по умолчанию / freehand login на машине)";;
 esac
 [[ "$SMOKE" == 1 ]] && echo "  • дымовой тест: fh-scout на машине, показ экрана и уборка"
+[[ "$PLAN" == 1 ]] && exit 0
 if [[ "$YES" != 1 ]]; then
   read -r -p "Продолжить? [y/N]: " go
   [[ "$go" =~ ^[yYдД] ]] || { echo "отменено"; exit 0; }

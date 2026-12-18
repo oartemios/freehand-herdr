@@ -99,6 +99,11 @@ fh-machine <ssh-target>                     # интерактивно: исто
 fh-machine vps --yes --keys local --smoke   # без вопросов, с дымовым тестом
 ```
 
+Есть и GUI: мод Herdr `fh-machine` (ставится тем же install.sh в `~/.config/herdr-app/mods/`).
+Палитра `Cmd+Shift+P` → «Подключить машину с fh-agent»: форма (таргет, имя, источник ключей,
+дымовой тест) → реальный план с машины (`fh-machine --plan`) → кнопка «Подключить».
+Каталог с конфигами выбирается системным диалогом; значения ключей мод не видит.
+
 - `<ssh-target>` — всё, что понимает ssh: `vps`, `user@10.0.0.7`, `user@host:2222`, Host из `~/.ssh/config`.
   Имя машины в Herdr — хост из таргета, переопределяется `--name`.
 - Зависимости (python3 ≥ 3.11 + venv, patch, curl/git) проверяются и доставляются через `sudo -n`
@@ -153,6 +158,7 @@ hc kill fh-smoke && hc rm fh-smoke
 | `agent.py.patch` | хуки в `runtime/agent.py` |
 | `bin/fh-agent` | лаунчер: провайдер/модели из конфига пользователя, доверие папке |
 | `bin/fh-machine` | мастер: подключить SSH-машину к Herdr и поставить на неё fh-agent (ключи безопасно) |
+| `mods/fh-machine` | мод Herdr: диалог подключения машины (форма → план → установка) |
 | `templates/fh*.md` | шаблоны Herdr: роли на Freehand |
 | `SKILL.md` | навык делегирования живым детям Herdr |
 | `install.sh` | идемпотентная установка/переapply: одна публичная команда или локально из клона |

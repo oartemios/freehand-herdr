@@ -55,6 +55,7 @@ hc wait --children any --timeout 180
 - `fh-machine <ssh-target> [--yes --keys local --smoke]` — connect an SSH machine to Herdr and set up
   fh-agent there: freehand venv + integration + provider keys. Keys never printed, scp only, 700/600;
   asks key source (local config / dir / env var / none) and confirms the plan. Idempotent.
+  GUI: Herdr palette → «Подключить машину с fh-agent» (mod fh-machine, same engine via --plan).
 - Children there: `hc run --bg --on <machine> --name dev --cwd <repo> fh-scout`; address `<machine>/dev`
   for read/send/attach/wait; cross-machine reports to your local parent work.
 

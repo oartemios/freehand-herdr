@@ -52,6 +52,16 @@ chmod +x ~/.local/bin/fh-machine
 mkdir -p ~/.config/herdr-core/templates
 cp "$HERE"/templates/*.md ~/.config/herdr-core/templates/
 
+# мод Herdr: диалог подключения машины (если Herdr-приложение установлено)
+APP_HOME="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
+if command -v herdr-app >/dev/null 2>&1 || [ -d "$APP_HOME" ]; then
+  MOD="$APP_HOME/mods/fh-machine"
+  mkdir -p "$MOD"
+  cp "$HERE"/mods/fh-machine/mod.json "$HERE"/mods/fh-machine/main.js "$HERE"/mods/fh-machine/jsconfig.json "$MOD"/
+  [ ! -f "$HERE/mods/fh-machine/gpui-kit.d.ts" ] || cp "$HERE/mods/fh-machine/gpui-kit.d.ts" "$MOD/"
+  if command -v herdr-app >/dev/null 2>&1; then herdr-app check "$MOD"; fi
+fi
+
 mkdir -p ~/.config/freehand-herdr
 chmod 700 ~/.config/freehand-herdr
 for ex in config roles; do
@@ -60,5 +70,5 @@ for ex in config roles; do
   fi
 done
 
-echo "готово: модуль+хуки, скилл, ~/.local/bin/fh-agent + fh-machine, шаблоны fh*, примеры конфигов"
+echo "готово: модуль+хуки, скилл, ~/.local/bin/fh-agent + fh-machine, шаблоны fh*, мод fh-machine, примеры конфигов"
 echo "проверка: hc run --bg --name fh-smoke --cwd <папка> fh-scout; hc get fh-smoke --json -> status {app:freehand}"

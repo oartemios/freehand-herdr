@@ -1,0 +1,13 @@
+{
+  "place": "none",
+  "title": "Подключить машину с fh-agent",
+  "overlay": { "kind": "dialog", "width": 560 },
+  "palette": [
+    {
+      "title": "Подключить машину с fh-agent",
+      "command": "mod.open",
+      "args": { "name": "fh-machine" },
+      "words": "machine remote ssh vps setup fh-agent машина добавить подключить удалённая амстердам"
+    }
+  ]
+}
