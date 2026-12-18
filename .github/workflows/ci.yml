@@ -1,0 +1,33 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.os == 'macos-latest' && 45 || 15 }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Проверки (синтаксис, версия, архив, состав)
+        run: sh test.sh
+      - name: shellcheck
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          shellcheck -s sh install.sh build.sh test.sh
+          shellcheck -s bash bin/fh-agent bin/fh-machine
+      - name: Артефакт сборки
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/*
+          if-no-files-found: error

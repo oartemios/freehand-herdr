@@ -163,6 +163,18 @@ hc kill fh-smoke && hc rm fh-smoke
 | `SKILL.md` | навык делегирования живым детям Herdr |
 | `install.sh` | идемпотентная установка/переapply: одна публичная команда или локально из клона |
 | `config.example.toml`, `roles.example.toml` | примеры настройки провайдера и моделей ролей |
+| `VERSION`, `build.sh`, `test.sh` | версия, сборка архива релиза, локальные проверки |
+| `.github/workflows` | CI (push/PR: Linux+macOS) и Release по тегу `v*` |
+
+## Проверки и релиз
+
+- Локально: `sh test.sh` — синтаксис (python/sh/bash/js/json/toml), версия, no-op моста вне Herdr,
+  сборка архива и его состав (== отслеживаемые git файлы), права файлов в архиве.
+- CI (`.github/workflows/ci.yml`): push в `main` и PR → `test.sh` на ubuntu+macos, shellcheck,
+  артефакт `dist` (tar.gz + sha256).
+- Релиз (`.github/workflows/release.yml`): поднять `VERSION`, закоммитить, затем
+  `git tag v$(cat VERSION) && git push origin main --tags`. Тег обязан совпадать с `VERSION`;
+  workflow прогоняет проверки и создаёт GitHub Release с `dist/freehand-herdr-<версия>.tar.gz` + `.sha256`.
 
 ## Upstream
 
