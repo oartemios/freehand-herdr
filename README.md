@@ -43,7 +43,7 @@ sh ~/.freehand/herdr-integration/install.sh
 
 По умолчанию ничего настраивать не нужно: агент идёт на **провайдере пользователя по умолчанию**
 (`freehand login` / `OPENAI_API_KEY` / конфиг freehand) и его модели по умолчанию. Свои endpoint и
-модели — в `~/.config/freehand-herdr/` (примеры ставит apply.sh):
+модели — в `~/.config/freehand-herdr/` (примеры ставит install.sh):
 
 `config.toml` — свой openai-compatible endpoint для сабагентов:
 ```toml
