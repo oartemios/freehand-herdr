@@ -1,0 +1,67 @@
+--- a/runtime/agent.py
++++ b/runtime/agent.py
+@@ -55,6 +55,7 @@
+     from . import providers as _providers
+     from . import compaction as _compaction
+     from . import progress as _progress
++    from . import herdr as _herdr
+     from . import shellenv as _shellenv
+     from . import calltrace as _trace
+ except ImportError:                    # run as a script (container mode): its own directory holds the siblings
+@@ -63,6 +64,7 @@
+     import providers as _providers  # noqa: E402
+     import compaction as _compaction  # noqa: E402
+     import progress as _progress  # noqa: E402
++    import herdr as _herdr  # noqa: E402
+     import shellenv as _shellenv  # noqa: E402
+     import calltrace as _trace  # noqa: E402
+ # Re-exported: the stream helpers live with the providers.
+@@ -758,6 +760,7 @@
+         except Exception:  # noqa: BLE001
+             self.user = "the current user"
+         self.provider: Any = _providers.get(None)
++        self.herdr = _herdr.HerdrBridge()   # Herdr sidebar status/resume; no-op outside Herdr
+ 
+     @property
+     def tools(self) -> list[dict[str, Any]]:
+@@ -773,6 +776,7 @@
+         self.observe("log", message=msg)
+ 
+     def observe(self, kind: str, **data: Any) -> None:
++        self.herdr.observe(kind)
+         if self.observer:
+             try:
+                 self.observer(kind, data)
+@@ -1600,6 +1604,7 @@
+     def finish(self, status: str, summary: str) -> None:
+         self.meta["status"] = status
+         self.meta["finish_summary"] = summary
++        self.herdr.status("error" if status == "error" else "done")
+         (self.log_dir / "result.md").write_text(f"# {status}\n\n{summary}\n", encoding="utf-8")
+         self.journal("finish", status=status, summary=summary[:2000])
+         self.save_transcript()
+@@ -1618,6 +1623,8 @@
+         self.provider = _providers.get(self.cfg.get("provider"))
+         self.load_prompt()
+         self.meta["src_hash"] = src_hash(RUNTIME_DIR)   # the code running now is what is on disk
++        self.herdr.resume(f"freehand --resume {self.h.name}")
++        self.herdr.status("idle")
+         if resumed:
+             self.repair_tool_pairs()
+         return resumed
+@@ -1663,6 +1670,7 @@
+             self.save_transcript()
+             status, summary = self.run_turn(interactive=True)
+             self.meta["status"] = "idle" if status in ("replied", "done") else status
++            self.herdr.status("idle" if status in ("replied", "done") else ("error" if status == "error" else "idle"))
+             self.meta["finish_summary"] = None if status in ("replied", "done") else summary
+             if status == "error":
+                 self.journal("turn_end", status=status, summary=summary)
+@@ -1676,6 +1684,7 @@
+         self.notes.append("[harness] the user interrupted your previous turn.")
+         self.journal("interrupt")
+         self.meta["status"] = "idle"
++        self.herdr.status("idle")
+         self._cancel.clear()
+         self.save_transcript()
+         self.save_meta()
