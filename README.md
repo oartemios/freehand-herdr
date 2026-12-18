@@ -14,26 +14,30 @@ freehand/пользователя.
 Нужны: Herdr (`hc` в PATH), Freehand (python-venv, python ≥ 3.11), `python3`, `gh` или `git`.
 
 ```sh
-gh repo clone oartemios/freehand-herdr ~/.freehand/herdr-integration
-sh ~/.freehand/herdr-integration/apply.sh
+curl -fsSL https://raw.githubusercontent.com/oartemios/freehand-herdr/main/install.sh | sh
 ```
 
-Без `gh`:
+Скрипт сам клонирует репо в `~/.freehand/herdr-integration` (git, без git — tarball через curl)
+и применяет интеграцию. Нужны только `curl` или `git` плюс Freehand/Herdr/python3.
+Каталог установки переопределяется `FREEHAND_HERDR_HOME`.
+
+Вручную из клона:
 
 ```sh
 git clone https://github.com/oartemios/freehand-herdr.git ~/.freehand/herdr-integration
-sh ~/.freehand/herdr-integration/apply.sh
+sh ~/.freehand/herdr-integration/install.sh
 ```
 
-`apply.sh` идемпотентен и ставит всё сам:
+`install.sh` идемпотентен и ставит всё сам:
 - модуль `runtime/herdr.py` и хуки в `runtime/agent.py` (патч применяется, только если хуков ещё нет);
 - навык делегирования → `~/.freehand/skills/herdr-live-agents/SKILL.md`;
 - лаунчер агентов → `~/.local/bin/fh-agent`;
 - шаблоны Herdr `fh`, `fh-implementer`, `fh-reviewer`, `fh-scout`, `fh-verifier` → `~/.config/herdr-core/templates/`;
 - примеры конфигов → `~/.config/freehand-herdr/*.example.toml` (существующие конфиги не трогает).
 
-**После `freehand update`** (патч перезаписывается обновлением): повтори `sh ~/.freehand/herdr-integration/apply.sh`.
-**Обновление интеграции:** `git -C ~/.freehand/herdr-integration pull && sh ~/.freehand/herdr-integration/apply.sh`.
+**После `freehand update`** (патч перезаписывается обновлением) и для обновления интеграции —
+та же одна команда: `curl -fsSL https://raw.githubusercontent.com/oartemios/freehand-herdr/main/install.sh | sh`
+(существующий клон обновляется через `git pull --ff-only`, грязный клон не трогается).
 
 ## Настройка (опционально)
 
@@ -116,10 +120,10 @@ hc kill fh-smoke && hc rm fh-smoke
 | `bin/fh-agent` | лаунчер: провайдер/модели из конфига пользователя, доверие папке |
 | `templates/fh*.md` | шаблоны Herdr: роли на Freehand |
 | `SKILL.md` | навык делегирования живым детям Herdr |
-| `apply.sh` | идемпотентная установка/переapply всего |
+| `install.sh` | идемпотентная установка/переapply: одна публичная команда или локально из клона |
 | `config.example.toml`, `roles.example.toml` | примеры настройки провайдера и моделей ролей |
 
 ## Upstream
 
-Патч локальный: `freehand update` перезаписывает runtime, поэтому существует `apply.sh`.
+Патч локальный: `freehand update` перезаписывает runtime, поэтому существует `install.sh`.
 Решение о переносе в upstream Freehand — за владельцем.

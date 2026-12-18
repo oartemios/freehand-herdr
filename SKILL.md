@@ -53,4 +53,4 @@ hc wait --children any --timeout 180
 
 ## Integration maintenance
 - Global home: `~/.freehand/herdr-integration/` (module, patch, launcher, templates, this skill).
-- After `freehand update`: `sh ~/.freehand/herdr-integration/apply.sh` (idempotent).
+- After `freehand update` (or to update): `curl -fsSL https://raw.githubusercontent.com/oartemios/freehand-herdr/main/install.sh | sh` (idempotent).
