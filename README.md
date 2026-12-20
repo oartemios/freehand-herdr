@@ -63,7 +63,11 @@ scout = "your-fast-model"
 verifier = "your-fast-model"
 ```
 
-Приоритет модели: `--model` > `FH_AGENT_MODEL` > `roles.toml` > дефолт freehand.
+Профили: `fh-agent --profile NAME` (или `FH_AGENT_PROFILE=NAME`) читает `config-NAME.toml` / `roles-NAME.toml`
+вместо базовых файлов. Пример: `config-qwen.toml` + `roles-qwen.toml` — endpoint Qwen; без профиля —
+`config.toml`, а если его нет — дефолтный провайдер freehand (например, OpenAI через `freehand login openai`).
+
+Приоритет модели: `--model` > `FH_AGENT_MODEL` > `roles.toml` (профиля) > дефолт freehand.
 Папку агент один раз автоматически доверяет в `~/.freehand/config.json` (явное `untrusted` не перетирает).
 
 ## Интерактив
@@ -125,6 +129,12 @@ hc run --bg --on vps --name dev --cwd <репо> fh-implementer
 hc send vps/dev "<задание>"
 hc attach vps/dev               # консоль локально, detach — ctrl+\
 ```
+
+Так можно разделять сабагентов: лидер и код остаются локально, а эксперты с чувствительными
+к доступности/гео-блокировкам провайдерами живут на удалённой машине (например, openai-эксперт
+`fh-architect` на `ams`: `hc run --bg --on ams --name arch fh-architect "<задание>"`). Шаблон при `--on`
+резолвится удалённым ядром — шаблон, агент и ключи провайдера ставятся на той машине;
+файлов локальных проектов там нет, задание делай самодостаточным (код — текстом или `hc put`).
 
 ## Проверка
 

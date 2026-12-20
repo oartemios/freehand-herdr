@@ -58,6 +58,10 @@ hc wait --children any --timeout 180
   GUI: Herdr palette → «Подключить машину с fh-agent» (mod fh-machine, same engine via --plan).
 - Children there: `hc run --bg --on <machine> --name dev --cwd <repo> fh-scout`; address `<machine>/dev`
   for read/send/attach/wait; cross-machine reports to your local parent work.
+- Split setup: leader and code stay local; experts with geo-sensitive providers run remotely
+  (e.g. openai expert `fh-architect` on `ams`: `hc run --bg --on ams --name arch fh-architect "<task>"`).
+  With `--on` the template resolves on the remote core: install template + agent + provider keys there.
+  Local project files are absent there — make the task self-contained (send code as text or `hc put`).
 
 ## Integration maintenance
 - Global home: `~/.freehand/herdr-integration/` (module, patch, launcher, templates, this skill).

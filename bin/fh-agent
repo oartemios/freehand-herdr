@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Лаунчер Freehand-агентов для Herdr: из любой папки, у любого пользователя, без чужих компонентов.
-#   fh-agent [--role implementer|reviewer|scout|verifier] [--model ID] [freehand flags...]
+#   fh-agent [--role implementer|reviewer|scout|verifier] [--model ID] [--profile NAME] [freehand flags...]
+# Профили: --profile NAME (или FH_AGENT_PROFILE) читает config-NAME.toml / roles-NAME.toml.
+#   --profile qwen  — свой endpoint из config-qwen.toml; без профиля — config.toml или дефолт freehand (openai).
 # Настройка (всё опционально, ~/.config/freehand-herdr/):
 #   config.toml — свой openai-compatible endpoint: api_base + key_file или api_key_env;
 #   roles.toml  — модели ролей ([models] default/<role>); нет файла — модель по умолчанию freehand.
@@ -12,23 +14,29 @@ set -euo pipefail
 FH_PY="$(python3 -c 'import os, shutil; print(os.path.join(os.path.dirname(os.path.realpath(shutil.which("freehand"))), "python3"))')"
 
 ROLE=""
+PROFILE="${FH_AGENT_PROFILE:-}"
 ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --role) ROLE="${2:-}"; shift 2;;
+    --profile) PROFILE="${2:-}"; shift 2;;
     *) ARGS+=("$1"); shift;;
   esac
 done
 
-eval "$("$FH_PY" - "$ROLE" <<'PY'
+eval "$("$FH_PY" - "$ROLE" "$PROFILE" <<'PY'
 import os, shlex, sys, tomllib
 from pathlib import Path
 role = sys.argv[1]
+profile = sys.argv[2]
+sfx = f"-{profile}" if profile else ""
 cfg_dir = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "freehand-herdr"
 base = keyenv = keyval = model = ""
 try:
-    cfg = tomllib.loads((cfg_dir / "config.toml").read_text())
+    cfg = tomllib.loads((cfg_dir / f"config{sfx}.toml").read_text())
 except FileNotFoundError:
+    if profile and profile != "openai":
+        print(f"fh-agent: профиль {profile}: config{sfx}.toml не найден — провайдер freehand по умолчанию", file=sys.stderr)
     cfg = {}
 except Exception as e:
     print(f"fh-agent: config.toml: {e}", file=sys.stderr); cfg = {}
@@ -46,7 +54,7 @@ if base:
             except OSError:
                 pass
 try:
-    roles = tomllib.loads((cfg_dir / "roles.toml").read_text()).get("models", {})
+    roles = tomllib.loads((cfg_dir / f"roles{sfx}.toml").read_text()).get("models", {})
     model = roles.get(role) or roles.get("default") or ""
 except FileNotFoundError:
     pass
