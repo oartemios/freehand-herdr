@@ -58,10 +58,13 @@ hc wait --children any --timeout 180
   GUI: Herdr palette → «Подключить машину с fh-agent» (mod fh-machine, same engine via --plan).
 - Children there: `hc run --bg --on <machine> --name dev --cwd <repo> fh-scout`; address `<machine>/dev`
   for read/send/attach/wait; cross-machine reports to your local parent work.
-- Split setup: leader and code stay local; experts with geo-sensitive providers run remotely
-  (e.g. openai expert `fh-architect` on `ams`: `hc run --bg --on ams --name arch fh-architect "<task>"`).
-  With `--on` the template resolves on the remote core: install template + agent + provider keys there.
-  Local project files are absent there — make the task self-contained (send code as text or `hc put`).
+- Split setup: leader and code stay local; agents that must live on another machine run remotely
+  (`hc run --bg --on <machine> --name dev --cwd <repo> fh-scout`). With `--on` the template resolves
+  on the remote core: install template + agent + provider keys there. Local project files are absent
+  there — make the task self-contained (send code as text or `hc put`).
+- Geo-sensitive providers no longer require a remote agent: `via` in `config-<profile>.toml` tunnels
+  provider traffic through an ssh host (no VPN). `fh-architect` (OpenAI gpt-6.3-astra) runs locally
+  this way: `hc run --bg --name arch fh-architect "<task>"`.
 
 - Geo-blocked provider without VPN: `via = "ams"` in `config-<profile>.toml` routes provider traffic
   through that ssh host (auto ssh tunnel + CONNECT-only proxy, TLS end-to-end, keys stay local).
