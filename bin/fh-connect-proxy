@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""CONNECT-only forward proxy for fh-agent `via` tunnels. Stdlib only, no root.
+
+Runs on the remote machine (e.g. a cloud VM with open provider access); fh-agent
+ships it over ssh and starts it on 127.0.0.1:<port>. Safety: loopback bind only,
+CONNECT only, target port 443 only — TLS stays end-to-end, keys never visible here.
+Usage: fh-connect-proxy [PORT]   (default 18888; pidfile /tmp/fh-connect-proxy-<port>.pid)
+"""
+import os
+import select
+import socket
+import sys
+import threading
+
+PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 18888
+
+
+def pipe(a, b, initial=b""):
+    try:
+        if initial:
+            b.sendall(initial)
+        while True:
+            r, _, _ = select.select([a, b], [], [], 300)
+            if not r:
+                break
+            for s in r:
+                d = s.recv(65536)
+                if not d:
+                    return
+                (b if s is a else a).sendall(d)
+    except OSError:
+        pass
+    finally:
+        for s in (a, b):
+            try:
+                s.close()
+            except OSError:
+                pass
+
+
+def handle(c):
+    try:
+        data = b""
+        while b"\r\n\r\n" not in data:
+            chunk = c.recv(4096)
+            if not chunk:
+                c.close()
+                return
+            data += chunk
+        head, rest = data.split(b"\r\n\r\n", 1)
+        method, target, _ = head.split(b"\r\n")[0].decode().split()
+        if method != "CONNECT":
+            c.sendall(b"HTTP/1.1 405 Only CONNECT\r\n\r\n")
+            c.close()
+            return
+        host, port = target.rsplit(":", 1)
+        if port != "443":
+            c.sendall(b"HTTP/1.1 403 Only port 443\r\n\r\n")
+            c.close()
+            return
+        up = socket.create_connection((host, int(port)), timeout=15)
+        c.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+        pipe(c, up, rest)
+    except Exception:
+        try:
+            c.sendall(b"HTTP/1.1 502 Bad gateway\r\n\r\n")
+        except OSError:
+            pass
+        try:
+            c.close()
+        except OSError:
+            pass
+
+
+def main():
+    s = socket.socket()
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(("127.0.0.1", PORT))
+    s.listen(64)
+    with open(f"/tmp/fh-connect-proxy-{PORT}.pid", "w") as f:
+        f.write(str(os.getpid()))
+    print(f"fh-connect-proxy on 127.0.0.1:{PORT}", flush=True)
+    while True:
+        c, _ = s.accept()
+        threading.Thread(target=handle, args=(c,), daemon=True).start()
+
+
+if __name__ == "__main__":
+    main()

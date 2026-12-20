@@ -67,6 +67,20 @@ verifier = "your-fast-model"
 вместо базовых файлов. Пример: `config-qwen.toml` + `roles-qwen.toml` — endpoint Qwen; без профиля —
 `config.toml`, а если его нет — дефолтный провайдер freehand (например, OpenAI через `freehand login openai`).
 
+Канал через удалённую машину вместо VPN: `via = "ams"` (ssh-хост) в config-профиле — и трафик
+провайдера идёт через неё. fh-agent сам доставляет на ту машину `fh-connect-proxy` (stdlib-python,
+loopback, только CONNECT на 443), поднимает его и ssh-туннель, и ставит `HTTPS_PROXY` только агенту.
+TLS сквозной — ключи на той машине не видны. Пример `config-openai.toml`:
+
+```toml
+api_base = "https://api.openai.com/v1"
+api_key_env = "OPENAI_API_KEY"
+provider = "openai-responses"   # новые модели OpenAI с инструментами требуют /v1/responses
+via = "ams"
+```
+
+Запуск как обычно: `fh-agent --profile openai ...`. Удалённая машина: linux, python3, ss; root не нужен.
+
 Приоритет модели: `--model` > `FH_AGENT_MODEL` > `roles.toml` (профиля) > дефолт freehand.
 Папку агент один раз автоматически доверяет в `~/.freehand/config.json` (явное `untrusted` не перетирает).
 

@@ -10,6 +10,7 @@ say "синтаксис"
 python3 -m py_compile herdr.py
 for f in install.sh build.sh test.sh; do sh -n "$f"; done
 bash -n bin/fh-agent bin/fh-machine
+python3 -m py_compile bin/fh-connect-proxy
 
 say "версия"
 V="$(cat VERSION)"
@@ -35,6 +36,35 @@ else:
     for f in ("config.example.toml", "roles.example.toml"):
         with open(f, "rb") as fh:
             tomllib.load(fh)
+PYEOF
+
+say "fh-connect-proxy: только CONNECT, только 443, pidfile"
+python3 - <<'PYEOF'
+import os, signal, socket, subprocess, sys, time
+port = 18999
+proc = subprocess.Popen([sys.executable, "bin/fh-connect-proxy", str(port)],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+try:
+    for _ in range(50):
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+            break
+        except OSError:
+            time.sleep(0.1)
+    else:
+        raise AssertionError("прокси не поднялся")
+    def ask(req):
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
+            s.sendall(req)
+            return s.recv(4096)
+    assert b"405" in ask(b"GET http://x/ HTTP/1.1\r\nHost: x\r\n\r\n"), "не-CONNECT должен быть 405"
+    assert b"403" in ask(b"CONNECT example.com:80 HTTP/1.1\r\n\r\n"), "порт не 443 должен быть 403"
+    pid = int(open(f"/tmp/fh-connect-proxy-{port}.pid").read())
+    assert pid == proc.pid, "pidfile должен содержать pid прокси"
+finally:
+    proc.send_signal(signal.SIGTERM)
+    proc.wait(timeout=5)
+    os.unlink(f"/tmp/fh-connect-proxy-{port}.pid")
 PYEOF
 
 say "herdr.py: вне Herdr — no-op, маппинг событий"

@@ -63,6 +63,10 @@ hc wait --children any --timeout 180
   With `--on` the template resolves on the remote core: install template + agent + provider keys there.
   Local project files are absent there — make the task self-contained (send code as text or `hc put`).
 
+- Geo-blocked provider without VPN: `via = "ams"` in `config-<profile>.toml` routes provider traffic
+  through that ssh host (auto ssh tunnel + CONNECT-only proxy, TLS end-to-end, keys stay local).
+  Run as usual: `fh-agent --profile openai ...`. Remote needs linux + python3 + ss, no root.
+
 ## Integration maintenance
 - Global home: `~/.freehand/herdr-integration/` (module, patch, launcher, templates, this skill).
 - After `freehand update` (or to update): `curl -fsSL https://raw.githubusercontent.com/oartemios/freehand-herdr/main/install.sh | sh` (idempotent).

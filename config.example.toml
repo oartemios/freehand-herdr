@@ -2,5 +2,10 @@
 # Без этого файла fh-agent запускает freehand с провайдером пользователя по умолчанию
 # (freehand login / OPENAI_API_KEY / конфиг freehand).
 # api_base = "https://your-endpoint.example/v1"
+# provider = "openai-chat"   # или openai-responses (api.openai.com c новыми моделями), anthropic
 # key_file = "~/.config/freehand-herdr/api.key"   # chmod 600; или:
 # api_key_env = "MY_API_KEY"                      # имя переменной окружения с ключом
+# via = "ams"            # ssh-хост из ~/.ssh/config: трафик провайдера пойдёт через него
+                         # (ssh-туннель + CONNECT-прокси поднимаются сами; вместо VPN).
+                         # Удалённая машина: linux, python3, ss; ключи не передаются — TLS сквозной.
+# via_port = 18888       # локальный порт туннеля (по умолчанию 18888)
