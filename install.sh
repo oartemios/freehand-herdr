@@ -48,6 +48,8 @@ cp "$HERE/bin/fh-agent" ~/.local/bin/fh-agent
 chmod +x ~/.local/bin/fh-agent
 cp "$HERE/bin/fh-machine" ~/.local/bin/fh-machine
 chmod +x ~/.local/bin/fh-machine
+cp "$HERE/bin/fh-connect-proxy" ~/.local/bin/fh-connect-proxy
+chmod +x ~/.local/bin/fh-connect-proxy
 
 mkdir -p ~/.config/herdr-core/templates
 cp "$HERE"/templates/*.md ~/.config/herdr-core/templates/
@@ -70,5 +72,5 @@ for ex in config roles; do
   fi
 done
 
-echo "готово: модуль+хуки, скилл, ~/.local/bin/fh-agent + fh-machine, шаблоны fh*, мод fh-machine, примеры конфигов"
+echo "готово: модуль+хуки, скилл, ~/.local/bin/fh-agent + fh-machine + fh-connect-proxy, шаблоны fh*, мод fh-machine, примеры конфигов"
 echo "проверка: hc run --bg --name fh-smoke --cwd <папка> fh-scout; hc get fh-smoke --json -> status {app:freehand}"

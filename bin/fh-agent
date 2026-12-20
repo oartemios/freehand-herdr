@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 # Лаунчер Freehand-агентов для Herdr: из любой папки, у любого пользователя, без чужих компонентов.
-#   fh-agent [--role implementer|reviewer|scout|verifier] [--model ID] [freehand flags...]
+#   fh-agent [--role implementer|reviewer|scout|verifier] [--model ID] [--profile NAME] [freehand flags...]
+# Профили: --profile NAME (или FH_AGENT_PROFILE) читает config-NAME.toml / roles-NAME.toml.
+#   --profile qwen  — свой endpoint из config-qwen.toml; без профиля — config.toml или дефолт freehand (openai).
 # Настройка (всё опционально, ~/.config/freehand-herdr/):
 #   config.toml — свой openai-compatible endpoint: api_base + key_file или api_key_env;
+#   provider — openai-chat (по умолчанию), openai-responses или anthropic;
+#   via = "ssh-host" — гнать трафик провайдера через удалённую машину (ssh-туннель + CONNECT-прокси,
+#   поднимается сам; вместо VPN). via_port — локальный порт туннеля (по умолчанию 18888).
 #   roles.toml  — модели ролей ([models] default/<role>); нет файла — модель по умолчанию freehand.
 # Приоритет модели: --model > FH_AGENT_MODEL > roles.toml > дефолт freehand.
 # Без config.toml агент идёт на провайдере пользователя по умолчанию (freehand login / OPENAI_API_KEY / конфиг).
@@ -12,23 +17,29 @@ set -euo pipefail
 FH_PY="$(python3 -c 'import os, shutil; print(os.path.join(os.path.dirname(os.path.realpath(shutil.which("freehand"))), "python3"))')"
 
 ROLE=""
+PROFILE="${FH_AGENT_PROFILE:-}"
 ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --role) ROLE="${2:-}"; shift 2;;
+    --profile) PROFILE="${2:-}"; shift 2;;
     *) ARGS+=("$1"); shift;;
   esac
 done
 
-eval "$("$FH_PY" - "$ROLE" <<'PY'
+eval "$("$FH_PY" - "$ROLE" "$PROFILE" <<'PY'
 import os, shlex, sys, tomllib
 from pathlib import Path
 role = sys.argv[1]
+profile = sys.argv[2]
+sfx = f"-{profile}" if profile else ""
 cfg_dir = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "freehand-herdr"
 base = keyenv = keyval = model = ""
 try:
-    cfg = tomllib.loads((cfg_dir / "config.toml").read_text())
+    cfg = tomllib.loads((cfg_dir / f"config{sfx}.toml").read_text())
 except FileNotFoundError:
+    if profile and profile != "openai":
+        print(f"fh-agent: профиль {profile}: config{sfx}.toml не найден — провайдер freehand по умолчанию", file=sys.stderr)
     cfg = {}
 except Exception as e:
     print(f"fh-agent: config.toml: {e}", file=sys.stderr); cfg = {}
@@ -45,14 +56,24 @@ if base:
                 keyenv = "FH_AGENT_KEY"
             except OSError:
                 pass
+provider = str(cfg.get("provider", "") or "openai-chat")
+if provider not in ("openai-chat", "openai-responses", "anthropic"):
+    print(f"fh-agent: неизвестный provider {provider!r} — беру openai-chat", file=sys.stderr)
+    provider = "openai-chat"
+via = str(cfg.get("via", "") or "")
+via_port = str(cfg.get("via_port", 18888))
+if not via_port.isdigit():
+    print(f"fh-agent: via_port должен быть числом, не {via_port!r} — беру 18888", file=sys.stderr)
+    via_port = "18888"
 try:
-    roles = tomllib.loads((cfg_dir / "roles.toml").read_text()).get("models", {})
+    roles = tomllib.loads((cfg_dir / f"roles{sfx}.toml").read_text()).get("models", {})
     model = roles.get(role) or roles.get("default") or ""
 except FileNotFoundError:
     pass
 except Exception:
     pass
-for k, v in (("BASE", base), ("KEYENV", keyenv), ("KEYVAL", keyval), ("ROLE_MODEL", model)):
+for k, v in (("BASE", base), ("KEYENV", keyenv), ("KEYVAL", keyval), ("ROLE_MODEL", model),
+             ("VIA", via), ("VIA_PORT", via_port), ("PROVIDER", provider)):
     print(f"{k}={shlex.quote(v)}")
 PY
 )"
@@ -72,9 +93,47 @@ if [[ "$HAS_MODEL" == 0 ]]; then MODEL="${FH_AGENT_MODEL:-$ROLE_MODEL}"; fi
 MFLAG=()
 if [[ -n "$MODEL" ]]; then MFLAG=(--model "$MODEL"); fi
 
+# Канал через удалённую машину (via в config-профиля): CONNECT-прокси там + ssh-туннель сюда.
+# Идемпотентно: прокси доставляется/обновляется по содержимому, туннель — только если порт закрыт.
+if [[ -n "$VIA" ]]; then
+  PROXY_SRC="$(cd "$(dirname "$0")" && pwd)/fh-connect-proxy"
+  if [[ ! -f "$PROXY_SRC" ]]; then
+    echo "fh-agent: рядом с fh-agent нет fh-connect-proxy — переустанови через install.sh" >&2; exit 1
+  fi
+  # shellcheck disable=SC2016  # $ в REMOTE раскрывается на удалённой машине, не здесь
+  REMOTE='mkdir -p ~/.local/bin
+cat > ~/.local/bin/fh-connect-proxy.new
+if cmp -s ~/.local/bin/fh-connect-proxy.new ~/.local/bin/fh-connect-proxy 2>/dev/null; then
+  rm -f ~/.local/bin/fh-connect-proxy.new
+else
+  mv ~/.local/bin/fh-connect-proxy.new ~/.local/bin/fh-connect-proxy
+  pf="/tmp/fh-connect-proxy-PORT.pid"
+  if [ -f "$pf" ]; then
+    pid="$(cat "$pf")"
+    if [ -n "$pid" ] && grep -q fh-connect-proxy "/proc/$pid/cmdline" 2>/dev/null; then kill "$pid" 2>/dev/null || true; fi
+  fi
+fi
+if ! ss -tln 2>/dev/null | grep -q "127.0.0.1:PORT "; then
+  setsid nohup python3 ~/.local/bin/fh-connect-proxy PORT >"/tmp/fh-connect-proxy-PORT.log" 2>&1 </dev/null &
+  sleep 0.5
+fi
+ss -tln | grep -q "127.0.0.1:PORT "'
+  if ! ssh -o BatchMode=yes -o ConnectTimeout=8 "$VIA" "${REMOTE//PORT/$VIA_PORT}" < "$PROXY_SRC"; then
+    echo "fh-agent: не удалось поднять прокси на $VIA (нужен linux с python3 и ss)" >&2; exit 1
+  fi
+  if ! (exec 3<>"/dev/tcp/127.0.0.1/$VIA_PORT") 2>/dev/null; then
+    ssh -f -N -L "127.0.0.1:$VIA_PORT:127.0.0.1:$VIA_PORT" \
+      -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
+      -o BatchMode=yes "$VIA" \
+      || { echo "fh-agent: ssh-туннель через $VIA не поднялся" >&2; exit 1; }
+  fi
+  export HTTPS_PROXY="http://127.0.0.1:$VIA_PORT"
+  export NO_PROXY="localhost,127.0.0.1,::1"
+fi
+
 if [[ -n "$BASE" && -n "$KEYENV" ]]; then
   if [[ -n "$KEYVAL" ]]; then export FH_AGENT_KEY="$KEYVAL"; fi
-  exec freehand --provider openai-chat --api-base "$BASE" --api-key-env "$KEYENV" \
+  exec freehand --provider "$PROVIDER" --api-base "$BASE" --api-key-env "$KEYENV" \
     ${MFLAG[@]+"${MFLAG[@]}"} ${ARGS[@]+"${ARGS[@]}"}
 else
   if [[ -n "$BASE" ]]; then echo "fh-agent: api_base задан, но ключ не найден — провайдер freehand по умолчанию" >&2; fi
